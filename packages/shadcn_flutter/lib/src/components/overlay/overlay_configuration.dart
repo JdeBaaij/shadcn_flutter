@@ -444,8 +444,8 @@ class PopoverConfiguration extends OverlayConfiguration {
                       ? const Interval(0, 2 / 3)
                       : Curves.linear,
                   duration: isClosed.value
-                      ? (showDuration ?? kDefaultDuration)
-                      : (dismissDuration ?? const Duration(milliseconds: 100)),
+                      ? (dismissDuration ?? kDefaultDuration)
+                      : (showDuration ?? const Duration(milliseconds: 100)),
                   onEnd: (value) {
                     if (value == 0.0 && isClosed.value) {
                       popoverEntry.remove();
@@ -1097,10 +1097,10 @@ class TooltipConfiguration extends OverlayConfiguration {
   /// Widget key for the tooltip overlay.
   final Key? key;
 
-  /// Show animation duration. Defaults to [kDefaultDuration].
+  /// Show animation duration. Defaults to 100ms.
   final Duration? showDuration;
 
-  /// Dismiss animation duration. Defaults to 100ms.
+  /// Dismiss animation duration. Defaults to [kDefaultDuration].
   final Duration? dismissDuration;
 
   /// Creates a [TooltipConfiguration].
@@ -1200,8 +1200,8 @@ class TooltipConfiguration extends OverlayConfiguration {
                       ? const Interval(0, 2 / 3)
                       : Curves.linear,
                   duration: isClosed.value
-                      ? (showDuration ?? kDefaultDuration)
-                      : (dismissDuration ?? const Duration(milliseconds: 100)),
+                      ? (dismissDuration ?? kDefaultDuration)
+                      : (showDuration ?? const Duration(milliseconds: 100)),
                   onEnd: (value) {
                     if (value == 0.0 && isClosed.value) {
                       popoverEntry.remove();
