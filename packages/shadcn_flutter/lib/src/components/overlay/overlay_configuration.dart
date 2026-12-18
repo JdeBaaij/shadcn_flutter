@@ -376,7 +376,7 @@ class PopoverConfiguration extends OverlayConfiguration {
     final animationCompleter = popoverEntry.animationCompleter;
     ValueNotifier<bool> isClosed = ValueNotifier(false);
     Future<T?> onClose() {
-      if (isClosed.value) return Future.value();
+      if (completer.isCompleted) return Future.value();
       isClosed.value = true;
       completer.complete();
       return animationCompleter.future;
@@ -384,11 +384,14 @@ class PopoverConfiguration extends OverlayConfiguration {
 
     void onImmediateClose() {
       popoverEntry.remove();
-      completer.complete();
+      popoverEntry.dispose();
+      // An animated close may already be running.
+      if (!completer.isCompleted) completer.complete();
+      if (!animationCompleter.isCompleted) animationCompleter.complete();
     }
 
     Future<T?> onCloseWithResult(Object? value) {
-      if (isClosed.value) return Future.value();
+      if (completer.isCompleted) return Future.value();
       isClosed.value = true;
       completer.complete(value as T);
       return animationCompleter.future;
@@ -450,7 +453,9 @@ class PopoverConfiguration extends OverlayConfiguration {
                     if (value == 0.0 && isClosed.value) {
                       popoverEntry.remove();
                       popoverEntry.dispose();
-                      animationCompleter.complete();
+                      if (!animationCompleter.isCompleted) {
+                        animationCompleter.complete();
+                      }
                     }
                   },
                   builder: (innerContext, animation) {
@@ -1206,7 +1211,9 @@ class TooltipConfiguration extends OverlayConfiguration {
                     if (value == 0.0 && isClosed.value) {
                       popoverEntry.remove();
                       popoverEntry.dispose();
-                      animationCompleter.complete();
+                      if (!animationCompleter.isCompleted) {
+                        animationCompleter.complete();
+                      }
                     }
                   },
                   builder: (innerContext, animation) {
@@ -1238,17 +1245,22 @@ class TooltipConfiguration extends OverlayConfiguration {
                       allowInvertVertical: true,
                       data: data,
                       onClose: () {
-                        if (isClosed.value) return Future.value();
+                        if (completer.isCompleted) return Future.value();
                         isClosed.value = true;
                         completer.complete();
                         return animationCompleter.future;
                       },
                       onImmediateClose: () {
                         popoverEntry.remove();
-                        completer.complete();
+                        popoverEntry.dispose();
+                        // An animated close may already be running.
+                        if (!completer.isCompleted) completer.complete();
+                        if (!animationCompleter.isCompleted) {
+                          animationCompleter.complete();
+                        }
                       },
                       onCloseWithResult: (value) {
-                        if (isClosed.value) return Future.value();
+                        if (completer.isCompleted) return Future.value();
                         isClosed.value = true;
                         completer.complete(value as T);
                         return animationCompleter.future;
