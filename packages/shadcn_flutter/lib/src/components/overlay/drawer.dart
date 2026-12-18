@@ -3,6 +3,8 @@ import 'dart:math';
 
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
+import 'overlay_pop_entry.dart';
+
 /// Builder function signature for drawer content.
 ///
 /// Parameters:
@@ -1012,6 +1014,7 @@ DrawerOverlayCompleter<T?> openRawDrawer<T>({
     );
   }
 
+  final route = OverlayPopEntry.routeOf(resolvedContext);
   DrawerLayerData? parentLayer = DrawerOverlay.maybeFind(
     resolvedContext,
     useRootDrawerOverlay,
@@ -1040,7 +1043,10 @@ DrawerOverlayCompleter<T?> openRawDrawer<T>({
         completer: completer,
         child: Builder(
           builder: (context) {
-            return builder(context, extraSize, size, padding, stackIndex);
+            return OverlayPopEntry.wrapContent(
+              route,
+              builder(context, extraSize, size, padding, stackIndex),
+            );
           },
         ),
       );
@@ -1130,7 +1136,15 @@ DrawerOverlayCompleter<T?> openRawDrawer<T>({
   );
   final overlay = parentLayer!.overlay;
   overlay.addEntry(entry);
+  // The DrawerOverlay can lie above the Navigator, where back never reaches its
+  // PopScope. The route the drawer was opened from holds back for it then.
+  entry._popEntry = OverlayPopEntry.register(
+    resolvedContext,
+    dismissible: barrierDismissible,
+    onClose: entry._close,
+  );
   completer.future.whenComplete(() {
+    entry._popEntry?.unregister();
     overlay.removeEntry(entry);
   });
   return DrawerOverlayCompleter<T?>(entry);
@@ -1359,17 +1373,11 @@ class DrawerOverlayState extends State<DrawerOverlay> {
       // once everything is closed, then this can be popped
       canPop: _entries.isEmpty,
       onPopInvokedWithResult: (didPop, result) {
-        if (_entries.isNotEmpty) {
-          var last = _entries.last;
-          if (last.barrierDismissible) {
-            var state = last.key.currentState;
-            if (state != null) {
-              state.close(result);
-            } else {
-              last.completer.complete(result);
-            }
-          }
-        }
+        if (_entries.isEmpty) return;
+        final last = _entries.last;
+        // Its own pop entry is asked as well when it is on this same route.
+        if (last._popEntry?.route == ModalRoute.of(context)) return;
+        if (last.barrierDismissible) last._close(didPop ? null : result);
       },
       child: ForwardableData(
         data: DrawerLayerData(this, parentLayer),
@@ -1810,6 +1818,24 @@ class DrawerOverlayEntry<T> {
 
   /// Alignment of the drawer content.
   final AlignmentGeometry? alignment;
+
+  /// Holds back the route the drawer was opened from while it is open.
+  /// `null` when it was not opened from a route.
+  OverlayPopEntry? _popEntry;
+
+  /// Closes the drawer after a pop, with its closing animation when it is on
+  /// screen. A [result] that is not for this drawer is left out.
+  void _close(Object? result) {
+    final ownResult = result is T ? result : null;
+    // Not through [key]: the widget is built without the type of the result,
+    // so the key of a drawer with a typed result does not find its state.
+    final element = key.currentContext as StatefulElement?;
+    if (element != null) {
+      (element.state as DrawerEntryWidgetState).close(ownResult);
+    } else if (!completer.isCompleted) {
+      completer.complete(ownResult);
+    }
+  }
 
   /// Creates a drawer overlay entry.
   DrawerOverlayEntry({
