@@ -480,6 +480,10 @@ class DrawerWrapper extends StatefulWidget {
 
 class _DrawerWrapperState extends State<DrawerWrapper>
     with SingleTickerProviderStateMixin {
+  /// Speed in logical pixels per second from which letting go of a drag counts
+  /// as a fling: its direction then decides, not how far the drawer is open.
+  static const double _flingVelocity = 700;
+
   late AnimationController _controller;
   late ControlledAnimation _extraOffset;
 
@@ -615,7 +619,10 @@ class _DrawerWrapperState extends State<DrawerWrapper>
     void onEnd(DragEndDetails details) {
       _extraOffset.forward(0, Curves.easeOut);
       if (_isClosing) return;
-      if (controlled.value + _extraOffset.value < 0.5) {
+      final openingVelocity = sign * (details.primaryVelocity ?? 0);
+      final isFling = openingVelocity.abs() > _flingVelocity;
+      final isMostlyClosed = controlled.value + _extraOffset.value < 0.5;
+      if (isFling ? openingVelocity < 0 : isMostlyClosed) {
         controlled.forward(0, Curves.easeOut).then((value) {
           closeDrawer(context);
         });
@@ -1516,15 +1523,17 @@ class DrawerEntryWidgetState<T> extends State<DrawerEntryWidget<T>>
   Future<void> close([T? result]) {
     final closing = _closing;
     if (closing != null) return closing;
-    final animation = _controlledAnimation.forward(0, Curves.easeOutCubic).then(
-      (value) {
-        if (!widget.completer.isCompleted) widget.completer.complete(result);
-      },
-    );
-    setState(() {
-      _closing = animation;
+    // A drawer that was dragged out of view has nothing left to animate.
+    final exit = _controlledAnimation.value == 0
+        ? Future<void>.value()
+        : _controlledAnimation.forward(0, Curves.easeOutCubic);
+    final newClosing = exit.then((value) {
+      if (!widget.completer.isCompleted) widget.completer.complete(result);
     });
-    return animation;
+    setState(() {
+      _closing = newClosing;
+    });
+    return newClosing;
   }
 
   @override

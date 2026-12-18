@@ -75,7 +75,10 @@ class OverlayPopEntry extends PopEntry<Object?> {
   /// Tells overlays opened from within [child] that they belong to [route].
   static Widget wrapContent(ModalRoute<Object?>? route, Widget child) {
     if (route == null) return child;
-    return Data<_OverlayRoute>.inherit(data: _OverlayRoute(route), child: child);
+    return Data<_OverlayRoute>.inherit(
+      data: _OverlayRoute(route),
+      child: child,
+    );
   }
 
   bool get _isNewestOpen {
