@@ -1,4 +1,5 @@
 import '../../../shadcn_flutter.dart';
+import 'overlay_pop_entry.dart';
 
 /// Describes *what* overlay to show and *how*, independent of the specific
 /// mechanism (popover, drawer, sheet, dialog, menu, tooltip).
@@ -311,13 +312,6 @@ class PopoverConfiguration extends OverlayConfiguration {
 
   @override
   OverlayCompleter<T?> show<T>(BuildContext context, WidgetBuilder builder) {
-    Widget wrappedBuilder(BuildContext innerContext) {
-      return Data<OverlayConfiguration>.inherit(
-        data: this,
-        child: Builder(builder: builder),
-      );
-    }
-
     final Anchor resolvedAnchor = (anchor ?? const ContextAnchor()).resolve(
       context,
     );
@@ -325,6 +319,14 @@ class PopoverConfiguration extends OverlayConfiguration {
       context,
       resolvedAnchor,
     );
+    final route = OverlayPopEntry.routeOf(resolvedContext);
+
+    Widget wrappedBuilder(BuildContext innerContext) {
+      return Data<OverlayConfiguration>.inherit(
+        data: this,
+        child: OverlayPopEntry.wrapContent(route, Builder(builder: builder)),
+      );
+    }
 
     final subscription = resolvedAnchor.subscribe();
     if (!subscription.isVisible) {
@@ -508,6 +510,15 @@ class PopoverConfiguration extends OverlayConfiguration {
       },
     );
     popoverEntry.initialize(overlayEntry, barrierEntry);
+    if (modal) {
+      final popEntry = OverlayPopEntry.register(
+        resolvedContext,
+        dismissible: barrierDismissable,
+        onClose: (_) => onClose(),
+        canPopNotifier: isClosed,
+      );
+      popoverEntry.onRemove = popEntry?.unregister;
+    }
     if (barrierEntry != null) {
       overlay.insert(barrierEntry);
     }

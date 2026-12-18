@@ -511,6 +511,10 @@ class OverlayPopoverEntry<T> extends OverlayCompleter<T> {
   /// Invoked by [closeWithResult]. Set by [PopoverConfiguration.show].
   Future<T?> Function(Object? value)? onCloseWithResult;
 
+  /// Invoked once by [remove]. Set by [PopoverConfiguration.show] to stop
+  /// holding back the route under the popover.
+  VoidCallback? onRemove;
+
   @override
   OverlayConfiguration? get config => stateKey?.currentState?.config;
 
@@ -573,6 +577,7 @@ class OverlayPopoverEntry<T> extends OverlayCompleter<T> {
     _removed = true;
     _overlayEntry?.remove();
     _barrierEntry?.remove();
+    onRemove?.call();
   }
 
   @override
