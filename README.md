@@ -4,6 +4,17 @@
 
 This is a temporary fork until this [PR](https://github.com/sunarya-thito/shadcn_flutter/pull/443) on the original repo clears.
 
+On top of that feature (choosing the first day of the week in the calendar), this version also has bug fixes that are not in the original 0.0.55:
+
+- **Back button:** back, and Escape in a dialog, closes an open popover or sheet before the page or dialog under it.
+- **Popovers:** they stay clear of the keyboard and the system bars, ignore taps while they close, use `showDuration` and `dismissDuration` the right way around, and can be closed immediately while already closing.
+- **Sheets and drawers:** a quick flick closes them, and a double tap no longer runs an item twice.
+- **Calendar:** the date picker marks today.
+- **Chips:** a chip without `onPressed` lets taps through to what is under it.
+- **Forms:** a submit uses the current validator of a field.
+
+These fixes are ported from [atzr95/shadcn_flutter](https://github.com/atzr95/shadcn_flutter), which is based on an older version. Each commit names the original it comes from.
+
 ## Packages
 
 - [`packages/shadcn_flutter/`](packages/shadcn_flutter/) — the published
