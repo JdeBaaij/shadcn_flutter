@@ -576,6 +576,11 @@ class _DrawerWrapperState extends State<DrawerWrapper>
   /// Whether to render as a sheet ([SheetRawContainer]) rather than a drawer.
   bool get isSheet => false;
 
+  /// Whether the drawer this is shown in has started to close. A drag that was
+  /// already going on then leaves the drawer alone.
+  bool get _isClosing =>
+      Data.maybeFind<_MountedOverlayEntryData>(context)?.state._closing != null;
+
   /// Wraps the inner handle+content [layout] with the drag gesture, driving the
   /// entry's [controlled] animation and the local overscroll [_extraOffset].
   Widget _wrapGesture(
@@ -591,6 +596,7 @@ class _DrawerWrapperState extends State<DrawerWrapper>
         ? 1.0
         : -1.0;
     void onUpdate(DragUpdateDetails details) {
+      if (_isClosing) return;
       final size = getSize(context);
       final axis = isVertical ? size.height : size.width;
       final increment = sign * details.primaryDelta! / axis;
@@ -608,6 +614,7 @@ class _DrawerWrapperState extends State<DrawerWrapper>
 
     void onEnd(DragEndDetails details) {
       _extraOffset.forward(0, Curves.easeOut);
+      if (_isClosing) return;
       if (controlled.value + _extraOffset.value < 0.5) {
         controlled.forward(0, Curves.easeOut).then((value) {
           closeDrawer(context);
@@ -1447,6 +1454,11 @@ class DrawerEntryWidgetState<T> extends State<DrawerEntryWidget<T>>
   late ControlledAnimation _controlledAnimation;
   final FocusScopeNode _focusScopeNode = FocusScopeNode();
 
+  /// Set by the first [close]. From then on the content takes no taps or
+  /// drags: a double tap must not run an item twice, and a drag would stop the
+  /// closing animation, so this would never complete.
+  Future<void>? _closing;
+
   @override
   void initState() {
     super.initState();
@@ -1498,10 +1510,21 @@ class DrawerEntryWidgetState<T> extends State<DrawerEntryWidget<T>>
   /// - [result] (T?): Optional result to return when drawer closes
   ///
   /// Returns a [Future] that completes when the close animation finishes.
+  ///
+  /// The first call decides: while the drawer is closing, later calls return
+  /// the same [Future] and their result is not used.
   Future<void> close([T? result]) {
-    return _controlledAnimation.forward(0, Curves.easeOutCubic).then((value) {
-      widget.completer.complete(result);
+    final closing = _closing;
+    if (closing != null) return closing;
+    final animation = _controlledAnimation.forward(0, Curves.easeOutCubic).then(
+      (value) {
+        if (!widget.completer.isCompleted) widget.completer.complete(result);
+      },
+    );
+    setState(() {
+      _closing = animation;
     });
+    return animation;
   }
 
   @override
@@ -1649,11 +1672,14 @@ class DrawerEntryWidgetState<T> extends State<DrawerEntryWidget<T>>
                               child: AnimatedBuilder(
                                 animation: _controlledAnimation,
                                 builder: (context, child) {
-                                  return FractionalTranslation(
-                                    translation:
-                                        startFractionalOffset *
-                                        (1 - _controlledAnimation.value),
-                                    child: child,
+                                  return IgnorePointer(
+                                    ignoring: _closing != null,
+                                    child: FractionalTranslation(
+                                      translation:
+                                          startFractionalOffset *
+                                          (1 - _controlledAnimation.value),
+                                      child: child,
+                                    ),
                                   );
                                 },
                                 child: Transform.translate(
