@@ -1,5 +1,9 @@
 # shadcn_flutter monorepo
 
+## Temporary repo
+
+This is a temporary fork until this [PR](https://github.com/sunarya-thito/shadcn_flutter/pull/443) on the original repo clears.
+
 ## Packages
 
 - [`packages/shadcn_flutter/`](packages/shadcn_flutter/) — the published
