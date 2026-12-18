@@ -1,4 +1,5 @@
 import '../../../shadcn_flutter.dart';
+import 'overlay_pop_entry.dart';
 
 /// Describes *what* overlay to show and *how*, independent of the specific
 /// mechanism (popover, drawer, sheet, dialog, menu, tooltip).
@@ -311,13 +312,6 @@ class PopoverConfiguration extends OverlayConfiguration {
 
   @override
   OverlayCompleter<T?> show<T>(BuildContext context, WidgetBuilder builder) {
-    Widget wrappedBuilder(BuildContext innerContext) {
-      return Data<OverlayConfiguration>.inherit(
-        data: this,
-        child: Builder(builder: builder),
-      );
-    }
-
     final Anchor resolvedAnchor = (anchor ?? const ContextAnchor()).resolve(
       context,
     );
@@ -325,6 +319,14 @@ class PopoverConfiguration extends OverlayConfiguration {
       context,
       resolvedAnchor,
     );
+    final route = OverlayPopEntry.routeOf(resolvedContext);
+
+    Widget wrappedBuilder(BuildContext innerContext) {
+      return Data<OverlayConfiguration>.inherit(
+        data: this,
+        child: OverlayPopEntry.wrapContent(route, Builder(builder: builder)),
+      );
+    }
 
     final subscription = resolvedAnchor.subscribe();
     if (!subscription.isVisible) {
@@ -376,7 +378,7 @@ class PopoverConfiguration extends OverlayConfiguration {
     final animationCompleter = popoverEntry.animationCompleter;
     ValueNotifier<bool> isClosed = ValueNotifier(false);
     Future<T?> onClose() {
-      if (isClosed.value) return Future.value();
+      if (completer.isCompleted) return Future.value();
       isClosed.value = true;
       completer.complete();
       return animationCompleter.future;
@@ -384,11 +386,14 @@ class PopoverConfiguration extends OverlayConfiguration {
 
     void onImmediateClose() {
       popoverEntry.remove();
-      completer.complete();
+      popoverEntry.dispose();
+      // An animated close may already be running.
+      if (!completer.isCompleted) completer.complete();
+      if (!animationCompleter.isCompleted) animationCompleter.complete();
     }
 
     Future<T?> onCloseWithResult(Object? value) {
-      if (isClosed.value) return Future.value();
+      if (completer.isCompleted) return Future.value();
       isClosed.value = true;
       completer.complete(value as T);
       return animationCompleter.future;
@@ -444,13 +449,15 @@ class PopoverConfiguration extends OverlayConfiguration {
                       ? const Interval(0, 2 / 3)
                       : Curves.linear,
                   duration: isClosed.value
-                      ? (showDuration ?? kDefaultDuration)
-                      : (dismissDuration ?? const Duration(milliseconds: 100)),
+                      ? (dismissDuration ?? kDefaultDuration)
+                      : (showDuration ?? const Duration(milliseconds: 100)),
                   onEnd: (value) {
                     if (value == 0.0 && isClosed.value) {
                       popoverEntry.remove();
                       popoverEntry.dispose();
-                      animationCompleter.complete();
+                      if (!animationCompleter.isCompleted) {
+                        animationCompleter.complete();
+                      }
                     }
                   },
                   builder: (innerContext, animation) {
@@ -488,7 +495,12 @@ class PopoverConfiguration extends OverlayConfiguration {
                       onCloseWithResult: onCloseWithResult,
                       completer: popoverEntry,
                     );
-                    return popoverAnchor;
+                    // A closing popover takes no taps, so a quick double tap
+                    // cannot run a menu action twice.
+                    return IgnorePointer(
+                      ignoring: isClosed.value,
+                      child: popoverAnchor,
+                    );
                   },
                 ),
               );
@@ -498,6 +510,15 @@ class PopoverConfiguration extends OverlayConfiguration {
       },
     );
     popoverEntry.initialize(overlayEntry, barrierEntry);
+    if (modal) {
+      final popEntry = OverlayPopEntry.register(
+        resolvedContext,
+        dismissible: barrierDismissable,
+        onClose: (_) => onClose(),
+        canPopNotifier: isClosed,
+      );
+      popoverEntry.onRemove = popEntry?.unregister;
+    }
     if (barrierEntry != null) {
       overlay.insert(barrierEntry);
     }
@@ -1097,10 +1118,10 @@ class TooltipConfiguration extends OverlayConfiguration {
   /// Widget key for the tooltip overlay.
   final Key? key;
 
-  /// Show animation duration. Defaults to [kDefaultDuration].
+  /// Show animation duration. Defaults to 100ms.
   final Duration? showDuration;
 
-  /// Dismiss animation duration. Defaults to 100ms.
+  /// Dismiss animation duration. Defaults to [kDefaultDuration].
   final Duration? dismissDuration;
 
   /// Creates a [TooltipConfiguration].
@@ -1200,13 +1221,15 @@ class TooltipConfiguration extends OverlayConfiguration {
                       ? const Interval(0, 2 / 3)
                       : Curves.linear,
                   duration: isClosed.value
-                      ? (showDuration ?? kDefaultDuration)
-                      : (dismissDuration ?? const Duration(milliseconds: 100)),
+                      ? (dismissDuration ?? kDefaultDuration)
+                      : (showDuration ?? const Duration(milliseconds: 100)),
                   onEnd: (value) {
                     if (value == 0.0 && isClosed.value) {
                       popoverEntry.remove();
                       popoverEntry.dispose();
-                      animationCompleter.complete();
+                      if (!animationCompleter.isCompleted) {
+                        animationCompleter.complete();
+                      }
                     }
                   },
                   builder: (innerContext, animation) {
@@ -1238,17 +1261,22 @@ class TooltipConfiguration extends OverlayConfiguration {
                       allowInvertVertical: true,
                       data: data,
                       onClose: () {
-                        if (isClosed.value) return Future.value();
+                        if (completer.isCompleted) return Future.value();
                         isClosed.value = true;
                         completer.complete();
                         return animationCompleter.future;
                       },
                       onImmediateClose: () {
                         popoverEntry.remove();
-                        completer.complete();
+                        popoverEntry.dispose();
+                        // An animated close may already be running.
+                        if (!completer.isCompleted) completer.complete();
+                        if (!animationCompleter.isCompleted) {
+                          animationCompleter.complete();
+                        }
                       },
                       onCloseWithResult: (value) {
-                        if (isClosed.value) return Future.value();
+                        if (completer.isCompleted) return Future.value();
                         isClosed.value = true;
                         completer.complete(value as T);
                         return animationCompleter.future;

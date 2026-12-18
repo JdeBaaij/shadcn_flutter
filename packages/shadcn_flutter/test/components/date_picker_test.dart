@@ -31,6 +31,34 @@ void main() {
       expect(find.text('Select Date'), findsOneWidget);
     });
 
+    testWidgets('marks today in the calendar', (tester) async {
+      await tester.pumpWidget(
+        SimpleApp(
+          child: DatePicker(
+            value: null,
+            onChanged: (value) {},
+            theme: DatePickerTheme(mode: PromptMode.dialog),
+            placeholder: const Text('Pick Date'),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Pick Date'));
+      await tester.pumpAndSettle();
+
+      final today = find.byWidgetPredicate(
+        (widget) =>
+            widget is CalendarItem && widget.type == CalendarItemType.today,
+      );
+      expect(today, findsOneWidget);
+      expect(
+        find.descendant(
+          of: today,
+          matching: find.text('${DateTime.now().day}'),
+        ),
+        findsOneWidget,
+      );
+    });
+
     testWidgets('opens picker on tap', (tester) async {
       await tester.pumpWidget(
         SimpleApp(

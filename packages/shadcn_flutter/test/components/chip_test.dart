@@ -59,6 +59,23 @@ void main() {
       // Visual style verification is limited in widget tests without golden files,
       // but we can verify no crash and widget presence.
     });
+
+    testWidgets('lets taps through without onPressed', (tester) async {
+      int taps = 0;
+      await tester.pumpWidget(
+        SimpleApp(
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => taps++,
+            child: const Chip(child: Text('Chip')),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('Chip'));
+      await tester.pumpAndSettle();
+      expect(taps, 1);
+    });
   });
 
   group('ChipButton', () {

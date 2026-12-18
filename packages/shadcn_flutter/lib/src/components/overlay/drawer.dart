@@ -3,6 +3,8 @@ import 'dart:math';
 
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
+import 'overlay_pop_entry.dart';
+
 /// Builder function signature for drawer content.
 ///
 /// Parameters:
@@ -480,6 +482,10 @@ class DrawerWrapper extends StatefulWidget {
 
 class _DrawerWrapperState extends State<DrawerWrapper>
     with SingleTickerProviderStateMixin {
+  /// Speed in logical pixels per second from which letting go of a drag counts
+  /// as a fling: its direction then decides, not how far the drawer is open.
+  static const double _flingVelocity = 700;
+
   late AnimationController _controller;
   late ControlledAnimation _extraOffset;
 
@@ -576,6 +582,11 @@ class _DrawerWrapperState extends State<DrawerWrapper>
   /// Whether to render as a sheet ([SheetRawContainer]) rather than a drawer.
   bool get isSheet => false;
 
+  /// Whether the drawer this is shown in has started to close. A drag that was
+  /// already going on then leaves the drawer alone.
+  bool get _isClosing =>
+      Data.maybeFind<_MountedOverlayEntryData>(context)?.state._closing != null;
+
   /// Wraps the inner handle+content [layout] with the drag gesture, driving the
   /// entry's [controlled] animation and the local overscroll [_extraOffset].
   Widget _wrapGesture(
@@ -591,6 +602,7 @@ class _DrawerWrapperState extends State<DrawerWrapper>
         ? 1.0
         : -1.0;
     void onUpdate(DragUpdateDetails details) {
+      if (_isClosing) return;
       final size = getSize(context);
       final axis = isVertical ? size.height : size.width;
       final increment = sign * details.primaryDelta! / axis;
@@ -608,7 +620,11 @@ class _DrawerWrapperState extends State<DrawerWrapper>
 
     void onEnd(DragEndDetails details) {
       _extraOffset.forward(0, Curves.easeOut);
-      if (controlled.value + _extraOffset.value < 0.5) {
+      if (_isClosing) return;
+      final openingVelocity = sign * (details.primaryVelocity ?? 0);
+      final isFling = openingVelocity.abs() > _flingVelocity;
+      final isMostlyClosed = controlled.value + _extraOffset.value < 0.5;
+      if (isFling ? openingVelocity < 0 : isMostlyClosed) {
         controlled.forward(0, Curves.easeOut).then((value) {
           closeDrawer(context);
         });
@@ -998,6 +1014,7 @@ DrawerOverlayCompleter<T?> openRawDrawer<T>({
     );
   }
 
+  final route = OverlayPopEntry.routeOf(resolvedContext);
   DrawerLayerData? parentLayer = DrawerOverlay.maybeFind(
     resolvedContext,
     useRootDrawerOverlay,
@@ -1026,7 +1043,10 @@ DrawerOverlayCompleter<T?> openRawDrawer<T>({
         completer: completer,
         child: Builder(
           builder: (context) {
-            return builder(context, extraSize, size, padding, stackIndex);
+            return OverlayPopEntry.wrapContent(
+              route,
+              builder(context, extraSize, size, padding, stackIndex),
+            );
           },
         ),
       );
@@ -1116,7 +1136,15 @@ DrawerOverlayCompleter<T?> openRawDrawer<T>({
   );
   final overlay = parentLayer!.overlay;
   overlay.addEntry(entry);
+  // The DrawerOverlay can lie above the Navigator, where back never reaches its
+  // PopScope. The route the drawer was opened from holds back for it then.
+  entry._popEntry = OverlayPopEntry.register(
+    resolvedContext,
+    dismissible: barrierDismissible,
+    onClose: entry._close,
+  );
   completer.future.whenComplete(() {
+    entry._popEntry?.unregister();
     overlay.removeEntry(entry);
   });
   return DrawerOverlayCompleter<T?>(entry);
@@ -1345,17 +1373,11 @@ class DrawerOverlayState extends State<DrawerOverlay> {
       // once everything is closed, then this can be popped
       canPop: _entries.isEmpty,
       onPopInvokedWithResult: (didPop, result) {
-        if (_entries.isNotEmpty) {
-          var last = _entries.last;
-          if (last.barrierDismissible) {
-            var state = last.key.currentState;
-            if (state != null) {
-              state.close(result);
-            } else {
-              last.completer.complete(result);
-            }
-          }
-        }
+        if (_entries.isEmpty) return;
+        final last = _entries.last;
+        // Its own pop entry is asked as well when it is on this same route.
+        if (last._popEntry?.route == ModalRoute.of(context)) return;
+        if (last.barrierDismissible) last._close(didPop ? null : result);
       },
       child: ForwardableData(
         data: DrawerLayerData(this, parentLayer),
@@ -1447,6 +1469,11 @@ class DrawerEntryWidgetState<T> extends State<DrawerEntryWidget<T>>
   late ControlledAnimation _controlledAnimation;
   final FocusScopeNode _focusScopeNode = FocusScopeNode();
 
+  /// Set by the first [close]. From then on the content takes no taps or
+  /// drags: a double tap must not run an item twice, and a drag would stop the
+  /// closing animation, so this would never complete.
+  Future<void>? _closing;
+
   @override
   void initState() {
     super.initState();
@@ -1498,10 +1525,23 @@ class DrawerEntryWidgetState<T> extends State<DrawerEntryWidget<T>>
   /// - [result] (T?): Optional result to return when drawer closes
   ///
   /// Returns a [Future] that completes when the close animation finishes.
+  ///
+  /// The first call decides: while the drawer is closing, later calls return
+  /// the same [Future] and their result is not used.
   Future<void> close([T? result]) {
-    return _controlledAnimation.forward(0, Curves.easeOutCubic).then((value) {
-      widget.completer.complete(result);
+    final closing = _closing;
+    if (closing != null) return closing;
+    // A drawer that was dragged out of view has nothing left to animate.
+    final exit = _controlledAnimation.value == 0
+        ? Future<void>.value()
+        : _controlledAnimation.forward(0, Curves.easeOutCubic);
+    final newClosing = exit.then((value) {
+      if (!widget.completer.isCompleted) widget.completer.complete(result);
     });
+    setState(() {
+      _closing = newClosing;
+    });
+    return newClosing;
   }
 
   @override
@@ -1649,11 +1689,14 @@ class DrawerEntryWidgetState<T> extends State<DrawerEntryWidget<T>>
                               child: AnimatedBuilder(
                                 animation: _controlledAnimation,
                                 builder: (context, child) {
-                                  return FractionalTranslation(
-                                    translation:
-                                        startFractionalOffset *
-                                        (1 - _controlledAnimation.value),
-                                    child: child,
+                                  return IgnorePointer(
+                                    ignoring: _closing != null,
+                                    child: FractionalTranslation(
+                                      translation:
+                                          startFractionalOffset *
+                                          (1 - _controlledAnimation.value),
+                                      child: child,
+                                    ),
                                   );
                                 },
                                 child: Transform.translate(
@@ -1775,6 +1818,24 @@ class DrawerOverlayEntry<T> {
 
   /// Alignment of the drawer content.
   final AlignmentGeometry? alignment;
+
+  /// Holds back the route the drawer was opened from while it is open.
+  /// `null` when it was not opened from a route.
+  OverlayPopEntry? _popEntry;
+
+  /// Closes the drawer after a pop, with its closing animation when it is on
+  /// screen. A [result] that is not for this drawer is left out.
+  void _close(Object? result) {
+    final ownResult = result is T ? result : null;
+    // Not through [key]: the widget is built without the type of the result,
+    // so the key of a drawer with a typed result does not find its state.
+    final element = key.currentContext as StatefulElement?;
+    if (element != null) {
+      (element.state as DrawerEntryWidgetState).close(ownResult);
+    } else if (!completer.isCompleted) {
+      completer.complete(ownResult);
+    }
+  }
 
   /// Creates a drawer overlay entry.
   DrawerOverlayEntry({

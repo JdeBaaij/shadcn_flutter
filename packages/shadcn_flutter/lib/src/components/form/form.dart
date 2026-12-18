@@ -455,7 +455,8 @@ class ValidatorBuilder<T> extends Validator<T> {
 
   @override
   operator ==(Object other) {
-    return other is ValidatorBuilder && other.builder == builder;
+    // Must be the closed type, for the same reason as ConditionalValidator.
+    return other is ValidatorBuilder<T> && other.builder == builder;
   }
 
   @override
@@ -1973,6 +1974,14 @@ class FormEntryState extends State<FormEntry> with FormFieldHandle {
   }
 
   @override
+  void didUpdateWidget(covariant FormEntry oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.validator != oldWidget.validator) {
+      _controller?._replaceValidator(widget.key, widget.validator);
+    }
+  }
+
+  @override
   void dispose() {
     _controller?.removeListener(_onControllerChanged);
     // _controller?.detach(this);
@@ -2512,6 +2521,10 @@ class FormController extends ChangeNotifier {
           }
           changed = true;
         }
+      } else if (_validity[key]?.result != null) {
+        // The validator was taken away: its last error must not keep blocking.
+        _validity[key] = _ValidatorResultStash(null, state);
+        changed = true;
       }
     }
     if (changed) {
@@ -2522,6 +2535,20 @@ class FormController extends ChangeNotifier {
         notifyListeners();
       });
     }
+  }
+
+  /// Makes the next validation of the field with [key] use [validator].
+  ///
+  /// Does not validate by itself: a validator written inline differs on every
+  /// rebuild, and would then run on every rebuild too. An error that is shown
+  /// stays until the value changes or the form is submitted.
+  void _replaceValidator(FormKey key, Validator? validator) {
+    final state = _attachedInputs[key];
+    if (state == null) return;
+    _attachedInputs[key] = FormValueState(
+      value: state.value,
+      validator: validator,
+    );
   }
 
   /// Attaches a form field to this controller.

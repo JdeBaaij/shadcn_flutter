@@ -211,7 +211,11 @@ class Chip extends StatelessWidget implements Styleable<ChipTheme> {
           );
         },
       ),
-      onPressed: onPressed ?? () {},
+      onPressed: onPressed,
+      // A chip without onPressed is static and not disabled: it keeps its
+      // colors, but has no hover or press feedback and lets taps through.
+      enabled: true,
+      disableHoverEffect: onPressed == null,
       leading: leading,
       trailing: trailing,
       child: child,

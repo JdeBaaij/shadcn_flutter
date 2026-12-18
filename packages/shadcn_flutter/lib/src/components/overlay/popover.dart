@@ -425,48 +425,57 @@ class PopoverOverlayWidgetState extends State<PopoverOverlayWidget> {
             }
           : null,
       groupId: widget.regionGroupId,
-      child: MediaQuery.removePadding(
-        context: context,
-        removeBottom: true,
-        removeLeft: true,
-        removeRight: true,
-        removeTop: true,
-        child: AnimatedBuilder(
-          animation: widget.animation,
-          builder: (context, child) {
-            final theme = Theme.of(context);
-            final scaling = theme.scaling;
-            final densityGap = theme.density.baseGap * scaling;
-            return PopoverLayout(
-              alignment: _alignment.optionallyResolve(context),
-              position: _position,
-              anchorSize: _anchorSize,
-              anchorAlignment: _anchorAlignment.optionallyResolve(context),
-              widthConstraint: _widthConstraint,
-              heightConstraint: _heightConstraint,
-              offset: _offset,
-              margin:
-                  _margin?.optionallyResolve(context) ??
-                  EdgeInsets.all(densityGap),
-              scale: tweenValue(0.9, 1.0, widget.animation.value),
-              scaleAlignment: (widget.transitionAlignment ?? _alignment)
-                  .optionallyResolve(context),
-              allowInvertVertical: _allowInvertVertical,
-              allowInvertHorizontal: _allowInvertHorizontal,
-              liveAnchor: _useCompositeTracking
-                  ? () => _subscription.currentAnchorBox
-                  : null,
-              onAnchorLost: _useCompositeTracking ? _handleAnchorLost : null,
+      // MediaQuery is read in here and not in build, so a keyboard that slides
+      // in lays the popover out again without rebuilding its content.
+      child: AnimatedBuilder(
+        animation: widget.animation,
+        builder: (context, child) {
+          final theme = Theme.of(context);
+          final scaling = theme.scaling;
+          final densityGap = theme.density.baseGap * scaling;
+          // Keep clear of the system bars, the notch and the keyboard.
+          final safeArea =
+              MediaQuery.paddingOf(context) +
+              EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom);
+          return PopoverLayout(
+            alignment: _alignment.optionallyResolve(context),
+            position: _position,
+            anchorSize: _anchorSize,
+            anchorAlignment: _anchorAlignment.optionallyResolve(context),
+            widthConstraint: _widthConstraint,
+            heightConstraint: _heightConstraint,
+            offset: _offset,
+            margin:
+                (_margin?.optionallyResolve(context) ??
+                    EdgeInsets.all(densityGap)) +
+                safeArea,
+            scale: tweenValue(0.9, 1.0, widget.animation.value),
+            scaleAlignment: (widget.transitionAlignment ?? _alignment)
+                .optionallyResolve(context),
+            allowInvertVertical: _allowInvertVertical,
+            allowInvertHorizontal: _allowInvertHorizontal,
+            liveAnchor: _useCompositeTracking
+                ? () => _subscription.currentAnchorBox
+                : null,
+            onAnchorLost: _useCompositeTracking ? _handleAnchorLost : null,
+            // The margin already holds the safe area, so the content must not
+            // pad for it again.
+            child: MediaQuery.removePadding(
+              context: context,
+              removeBottom: true,
+              removeLeft: true,
+              removeRight: true,
+              removeTop: true,
               child: child!,
-            );
-          },
-          child: FadeTransition(
-            opacity: widget.animation,
-            child: Builder(
-              builder: (context) {
-                return widget.builder(context);
-              },
             ),
+          );
+        },
+        child: FadeTransition(
+          opacity: widget.animation,
+          child: Builder(
+            builder: (context) {
+              return widget.builder(context);
+            },
           ),
         ),
       ),
@@ -510,6 +519,10 @@ class OverlayPopoverEntry<T> extends OverlayCompleter<T> {
 
   /// Invoked by [closeWithResult]. Set by [PopoverConfiguration.show].
   Future<T?> Function(Object? value)? onCloseWithResult;
+
+  /// Invoked once by [remove]. Set by [PopoverConfiguration.show] to stop
+  /// holding back the route under the popover.
+  VoidCallback? onRemove;
 
   @override
   OverlayConfiguration? get config => stateKey?.currentState?.config;
@@ -573,6 +586,7 @@ class OverlayPopoverEntry<T> extends OverlayCompleter<T> {
     _removed = true;
     _overlayEntry?.remove();
     _barrierEntry?.remove();
+    onRemove?.call();
   }
 
   @override
@@ -1008,14 +1022,14 @@ class PopoverLayoutRender extends RenderShiftedBox {
     double maxHeight = availableMaxHeight;
     if (_widthConstraint == PopoverConstraint.anchorFixedSize) {
       assert(_anchorSize != null, 'anchorSize must not be null');
-      minWidth = _anchorSize!.width;
-      maxWidth = _anchorSize!.width;
+      minWidth = min(_anchorSize!.width, availableMaxWidth);
+      maxWidth = minWidth;
     } else if (_widthConstraint == PopoverConstraint.anchorMinSize) {
       assert(_anchorSize != null, 'anchorSize must not be null');
-      minWidth = _anchorSize!.width;
+      minWidth = min(_anchorSize!.width, availableMaxWidth);
     } else if (_widthConstraint == PopoverConstraint.anchorMaxSize) {
       assert(_anchorSize != null, 'anchorSize must not be null');
-      maxWidth = _anchorSize!.width;
+      maxWidth = min(_anchorSize!.width, availableMaxWidth);
     } else if (_widthConstraint == PopoverConstraint.intrinsic) {
       double intrinsicWidth = child!.getMaxIntrinsicWidth(double.infinity);
       if (intrinsicWidth.isFinite) {
@@ -1024,14 +1038,14 @@ class PopoverLayoutRender extends RenderShiftedBox {
     }
     if (_heightConstraint == PopoverConstraint.anchorFixedSize) {
       assert(_anchorSize != null, 'anchorSize must not be null');
-      minHeight = _anchorSize!.height;
-      maxHeight = _anchorSize!.height;
+      minHeight = min(_anchorSize!.height, availableMaxHeight);
+      maxHeight = minHeight;
     } else if (_heightConstraint == PopoverConstraint.anchorMinSize) {
       assert(_anchorSize != null, 'anchorSize must not be null');
-      minHeight = _anchorSize!.height;
+      minHeight = min(_anchorSize!.height, availableMaxHeight);
     } else if (_heightConstraint == PopoverConstraint.anchorMaxSize) {
       assert(_anchorSize != null, 'anchorSize must not be null');
-      maxHeight = _anchorSize!.height;
+      maxHeight = min(_anchorSize!.height, availableMaxHeight);
     } else if (_heightConstraint == PopoverConstraint.intrinsic) {
       double intrinsicHeight = child!.getMaxIntrinsicHeight(double.infinity);
       if (intrinsicHeight.isFinite) {

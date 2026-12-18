@@ -586,11 +586,13 @@ class _DatePickerDialogState extends State<DatePickerDialog> {
     CalendarSelectionMode selectionMode,
     ValueChanged<CalendarView> onViewChanged,
   ) {
+    final now = DateTime.now();
     if (viewType == CalendarViewType.year) {
       return YearCalendar(
         value: view.year,
         yearSelectStart: yearSelectStart,
         calendarValue: _value,
+        now: now,
         stateBuilder: widget.stateBuilder,
         onChanged: (value) {
           setState(() {
@@ -605,11 +607,13 @@ class _DatePickerDialogState extends State<DatePickerDialog> {
         onChanged: onViewChanged,
         stateBuilder: widget.stateBuilder,
         calendarValue: _value,
+        now: now,
       );
     }
     return Calendar(
       value: _value,
       view: view,
+      now: now,
       stateBuilder: widget.stateBuilder,
       onChanged: (value) {
         setState(() {
@@ -1116,7 +1120,9 @@ extension CalendarDateTime on DateTime {
 /// )
 /// ```
 class Calendar extends StatefulWidget {
-  /// The current date for highlighting purposes (defaults to DateTime.now()).
+  /// The current date, whose day is highlighted. Its time of day is ignored.
+  ///
+  /// No day is highlighted when this is `null`.
   final DateTime? now;
 
   /// The currently selected date value(s).
@@ -1145,7 +1151,7 @@ class Calendar extends StatefulWidget {
   /// Parameters:
   /// - [view] (CalendarView, required): Month/year to display in calendar grid
   /// - [selectionMode] (CalendarSelectionMode, required): How dates can be selected
-  /// - [now] (DateTime?, optional): Current date for highlighting, defaults to DateTime.now()
+  /// - [now] (DateTime?, optional): Current date for highlighting
   /// - [value] (CalendarValue?, optional): Currently selected date(s)
   /// - [onChanged] (`ValueChanged<CalendarValue>?`, optional): Called when selection changes
   /// - [isDateEnabled] (bool Function(DateTime)?, optional): Legacy date validation function
@@ -1283,6 +1289,14 @@ class _CalendarState extends State<Calendar> {
     }
   }
 
+  bool _isToday(DateTime date) {
+    final now = widget.now;
+    return now != null &&
+        now.year == date.year &&
+        now.month == date.month &&
+        now.day == date.day;
+  }
+
   @override
   Widget build(BuildContext context) {
     return CalendarGrid(
@@ -1295,7 +1309,7 @@ class _CalendarState extends State<Calendar> {
         CalendarItemType type = CalendarItemType.none;
         switch (lookup) {
           case CalendarValueLookup.none:
-            if (widget.now != null && widget.now!.isAtSameMomentAs(date)) {
+            if (_isToday(date)) {
               type = CalendarItemType.today;
             }
             break;
