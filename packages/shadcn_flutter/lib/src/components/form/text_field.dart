@@ -2292,6 +2292,7 @@ class TextFieldState extends State<TextField>
     for (final attached in _attachedFeatures) {
       attached.state.dispose();
     }
+    widget.controller?.removeListener(_handleControllerChanged);
     _effectiveFocusNode.removeListener(_handleFocusChanged);
     _focusNode?.dispose();
     _controller?.dispose();
@@ -2475,6 +2476,26 @@ class TextFieldState extends State<TextField>
     return widget;
   }
 
+  /// Lays out the features on one side of the text.
+  ///
+  /// They belong to the focus order of the page around the field. In a focus
+  /// scope of their own, the Tab key would go round in them and never reach
+  /// the next field. A screen reader reads each of them on its own, so the
+  /// placeholder stays the label of the text itself.
+  Widget _buildFeatureRow(List<Widget> features, double densityGap) {
+    return ExcludeFocusTraversal(
+      excluding: widget.skipInputFeatureFocusTraversal,
+      child: Semantics(
+        explicitChildNodes: true,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: densityGap * 0.5,
+          children: features,
+        ),
+      ),
+    );
+  }
+
   Widget _addTextDependentAttachments(
     Widget editableText,
     TextStyle textStyle,
@@ -2528,23 +2549,8 @@ class TextFieldState extends State<TextField>
 
         final densityGap = theme.density.baseGap * theme.scaling;
 
-        Widget leadingWidget = FocusScope(
-          skipTraversal: widget.skipInputFeatureFocusTraversal,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            spacing: densityGap * 0.5,
-            children: leadingChildren,
-          ),
-        );
-
-        Widget trailingWidget = FocusScope(
-          skipTraversal: widget.skipInputFeatureFocusTraversal,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            spacing: densityGap * 0.5,
-            children: trailingChildren,
-          ),
-        );
+        final leadingWidget = _buildFeatureRow(leadingChildren, densityGap);
+        final trailingWidget = _buildFeatureRow(trailingChildren, densityGap);
 
         final bool isMultiline =
             widget.expands ||
