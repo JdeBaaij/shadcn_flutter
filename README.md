@@ -12,8 +12,9 @@ On top of that feature (choosing the first day of the week in the calendar), thi
 - **Calendar:** the date picker marks today.
 - **Chips:** a chip without `onPressed` lets taps through to what is under it.
 - **Forms:** a submit uses the current validator of a field.
+- **Text fields:** the Tab key goes past the icons and buttons inside a field to the next field, and a field stops listening to its controller when it goes away.
 
-These fixes are ported from [atzr95/shadcn_flutter](https://github.com/atzr95/shadcn_flutter), which is based on an older version. Each commit names the original it comes from.
+The fix of the text fields was made here. The others are ported from [atzr95/shadcn_flutter](https://github.com/atzr95/shadcn_flutter), which is based on an older version. Each of those commits names the original it comes from.
 
 ## Packages
 
